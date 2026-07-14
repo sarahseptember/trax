@@ -1,0 +1,239 @@
+<body>
+	<div id='output'>
+	</div>
+</body>
+<script>
+if (document.cookie.split('; ').find((row)=> row.startsWith('trxpkid=')) == undefined) {
+	let pkSystemId = prompt("What's your PluralKit token?")
+	if (pkSystemId != null) {
+		document.cookie=`trxpkid=${pkSystemId};`
+		console.log(pkSystemId)
+		document.cookie
+		// Updated as Trax.pk.id pulls this
+	}
+
+}
+let _output = document.querySelector('#output')
+
+let Trax = {
+	makeMemberList: ()=> {
+		let memjson = Trax.pk.json.members
+		// Create and Populate HTML //
+		let div = document.createElement('div')
+		div.classList.add('pk-members')
+		let ul = document.createElement('ul')
+		for (let m_i in memjson) {
+			if(isNaN(m_i)) continue
+			let member = memjson[m_i]
+			let li = document.createElement('li')
+			li.id = member.id
+			li.innerHTML = `<img src='${member.avatar_url}' onclick='Trax.newFronter("${member.id}")'/><b style='color:${member.color}' title='${member.name}'>${(member.display_name==null)?member.name:member.display_name} <small>(${member.pronouns})</small>:</b>&nbsp;&nbsp;<q>${(member.description==null)?member.name:member.description}</q>`
+			ul.appendChild(li)
+		}
+		div.appendChild(ul)
+		return div
+	},
+	makeSystemHeader: ()=> {
+		let sysjson = Trax.pk.json.system
+		// Create and Populate HTML //
+		let div = document.createElement('div')
+		div.id = sysjson.id
+		div.classList.add('pk-system')
+		let b = document.createElement('b')
+		b.innerText = sysjson.name
+		b.title = sysjson.id
+		let pfp = document.createElement('img')
+		pfp.src = sysjson.avatar_url
+		pfp.alt = `Image of ${sysjson.name}`
+		pfp.title = sysjson.name
+		if (sysjson.avatar_url != null) b.appendChild(pfp)
+		let pn = document.createElement('small')
+		pn.innerText = sysjson.pronouns
+		b.appendChild(pn)
+		let small = document.createElement('small')
+		small.innerText = sysjson.created.split('T')[0]
+		let p = document.createElement('p')
+		p.innerText = sysjson.description
+		div.appendChild(b)
+		div.appendChild(small)
+		if (sysjson.description != null) div.appendChild(p)
+		return div
+	},
+	newFronter: (fronterId) => {
+		let fronterIds = [fronterId] // TODO: delete when args fixed for bulk
+		let _fronters = document.querySelectorAll(`.fronting`)
+		for (i in _fronters) {
+			if(isNaN(i)) continue
+			let _fronter = _fronters[i]
+			console.log(_fronter)
+			_fronter.classList.remove('fronting')
+		}
+		let _fronterList = document.querySelector('#fronterList')
+		document.querySelectorAll(`#${fronterId}`).forEach(e => {
+			e.classList.add('fronting')
+		})
+		let members = Trax.pk.json.members
+		let fronterList = ''
+		for (i in members) {
+			if(isNaN(i)) continue
+			let member = members[i]
+			// TODO: update to add multiple names based off of ids
+			if (member.id == fronterId) fronterList += `${(member.display_name==null)?member.name:member.display_name}`
+		}
+		_fronterList.innerHTML = `<p id='fronterList'><b>Fronters:</b> ${fronterList}`
+			Trax.pk.set("fronters", fronterIds)
+	},
+	pk: {
+		url: 'https://api.pluralkit.me/v2/',
+		id: `${document.cookie
+    .split("; ")
+    .find((row) => row.startsWith("trxpkid="))
+    ?.split("=")[1]}`,
+		json: {system:'',members:[],fronters:{}},
+		get: (getTarget='system', cb)=> {
+			const id = Trax.pk.id
+			const url = Trax.pk.url
+			let endpoint = 'systems/@me'
+			//if (getTarget == 'members') endpoint += '/members'
+			//if (getTarget != 'system') endpoint += '/'+getTarget
+			let target = ''
+			switch (getTarget) {
+				case 'members':
+					target = '/members'
+					break;
+				case 'fronters':
+					target = '/fronters'
+					break;
+				default:
+					target = ''
+					break;
+			}
+			endpoint += target
+			let xhr = new XMLHttpRequest()
+			xhr.onreadystatechange = function() {
+				if (this.readyState == 4 && this.status == 200) {
+					let txt = xhr.responseText
+					let pk_json = JSON.parse(txt)
+					//console.log(pk_json)
+					switch (getTarget) {
+						case 'members':
+							Trax.pk.json.members = pk_json
+							break;
+						case 'fronters':
+							Trax.pk.json.fronters = pk_json
+							break;
+						default:
+							Trax.pk.json.system = pk_json
+					}
+					if (cb) cb()
+				}
+				if (this.readyState==429) console.log('TOO MANY REQs')
+			}
+			xhr.open('GET', url+endpoint, true)
+			//xhr.setRequestHeader('User-Agent', 'trx')
+			xhr.setRequestHeader('Authorization', id)
+			xhr.send()
+			//console.log(url+endpoint)
+		},
+		set: function (setTarget, value, cb) {
+			const id = Trax.pk.id
+			const url = Trax.pk.url
+			let endpoint = 'systems/@me'
+			let target = ''
+			let bodyJson = {}
+			switch (setTarget) {
+				case 'members':
+					target = '/members'
+					break;
+				case 'fronters':
+					target = '/switches'
+					bodyJson['members'] = value
+					console.log(bodyJson)
+					break;
+				default:
+					target = ''
+					break;
+			}
+			endpoint += target
+			let xhr = new XMLHttpRequest()
+			xhr.onreadystatechange = function() {
+				if (this.readyState == 4 && this.status == 200) {
+					let txt = xhr.responseText
+					let pk_json = JSON.parse(txt)
+					console.log(txt)
+					if(cb) cb()
+				}
+				if (this.readyState==429) console.log('TOO MANY REQs')
+			}
+			xhr.open('POST', url+endpoint, true)
+			xhr.setRequestHeader('Authorization', id)
+			//xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+			xhr.setRequestHeader("Content-Type", "application/json;charset=UTF-8");
+			xhr.send(JSON.stringify(bodyJson))
+			console.log(url+endpoint)
+		},
+	},
+}
+
+// PAGE LOADING //
+Trax.pk.get('system', ()=> {
+	_output.appendChild(Trax.makeSystemHeader())
+})
+
+Trax.pk.get('members', ()=> {
+	let memberList = Trax.makeMemberList()
+	Trax.pk.get('fronters', ()=> {
+		let fronters = Trax.pk.json.fronters.members
+		let fronterList = ''
+		let isMultipleFronters = (fronters.length > 1)?true:false
+		for (let f_i in fronters) {
+			if(isNaN(f_i)) continue
+			let fronter = fronters[f_i]
+			memberList.querySelector(`#${fronter.id}`).classList.add('fronting')
+			fronterList += `${(fronter.display_name==null)?fronter.name:fronter.display_name}${(isMultipleFronters && f_i != fronters.length)?', ':''}`
+		}
+		_output.innerHTML+= `<p id='fronterList'><b>Fronters:</b> ${fronterList}</p>`
+	})
+	_output.appendChild(memberList)
+})
+
+</script>
+<style>
+* {
+	font-family: sans-serif;
+}
+.fronting {
+	background: rgba(255,200,0,0.25);
+	border-left: solid 0.25em gold !important;
+}
+.pk-members {
+}
+.pk-members ul {
+	list-style-type: '';
+}
+.pk-members li {
+	margin: 0.5em;
+}
+.pk-members li img {
+	border-radius: 100%;
+	height: 2rem;
+	margin-bottom: -0.5em;
+}
+.pk-system {
+	background-color: rgba(200,200,200,0.5);
+	position: relative absolute;
+	top: 0;
+	width: 100%;
+}
+.pk-system * {
+	display: inline;
+	padding: 0.5em;
+}
+.pk-system b img {
+	margin-bottom: -1.5rem;
+	max-height: 3rem;
+}
+.pk-system small {
+	display: block;
+}
+</style>
